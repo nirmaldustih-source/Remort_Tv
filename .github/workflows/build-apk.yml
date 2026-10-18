@@ -30,6 +30,8 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Validate streaming workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/stream-control.yml", aliases: true); puts "Streaming workflow YAML parsed successfully"'
       - name: Generate Android project scaffolding
         run: flutter create --platforms=android --org=com.remorttv --project-name=remort_tv --no-pub .
       - name: Remove generated starter widget test
@@ -51,7 +53,7 @@ jobs:
       - name: Unit tests
         run: flutter test
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm64
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
