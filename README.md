@@ -1,18 +1,19 @@
-# Remort TV
+ # Remort TV
 
-A personal Flutter IPTV playlist browser and local stream player.
+Personal Flutter IPTV playlist browser and local stream player with a black-and-yellow UI.
 
-## Current scope
-- Editable M3U playlist URL (default: https://iptv-org.github.io/iptv/index.m3u)
-- Searchable channel list and favourites
-- Local HTTP(S) stream playback on the Android device
+## Features
+- Editable M3U URL (default: https://iptv-org.github.io/iptv/index.m3u)
+- Search, favourites and channel categories
+- Local playback of HTTP(S) streams on Android
+- ON/OFF switch locks/unlocks in-app channel controls
 - Optional playback auto-stop: 30 minutes, 1, 2 or 3 hours
-- Saved YouTube Live link shortcut
-- Sensitive RTMP endpoint / stream-key fields should use Android secure storage
-- GitHub Actions will test and build a release APK
+- Shortcut to a saved YouTube Live URL
+- RTMP endpoint and stream-key fields saved using Android secure storage
+- GitHub Actions workflow to run tests and build a release APK
 
-## Important streaming limits
-This app is a local playlist player. It does not rebroadcast IPTV to YouTube and does not act as a streaming relay. Private/unlisted visibility does not grant retransmission rights. Only play and transmit streams that you are authorized to use. Never commit stream keys or access tokens.
+## Streaming/security note
+The app plays a channel locally. It does not rebroadcast to YouTube and is not a streaming relay; RTMP fields are saved for reference only. Private or unlisted visibility does not grant retransmission rights. Only use streams you are authorized to access. Never commit stream keys or access tokens.
 
 ## Build
-The GitHub Actions workflow should run on pushes to the main branch and allow manual dispatch. A successful build uploads a release APK artifact.
+Open Actions and select Build Remort TV APK after pushing. Download the remort-tv-release-apk artifact after a successful run.
