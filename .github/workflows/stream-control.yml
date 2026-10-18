@@ -95,11 +95,25 @@ jobs:
 
           if [ "$ACTION_MODE" = "standby" ]; then
             echo "Starting standby slate. Select a channel in Remort TV to switch the stream."
-            exec ffmpeg -hide_banner -loglevel warning -re \
-              -f lavfi -i "color=c=0x050505:s=1280x720:r=30" \
-              -f lavfi -i "anullsrc=channel_layout=stereo:sample_rate=44100" \
-              -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='REMORT TV':fontcolor=white:fontsize=56:x=(w-text_w)/2:y=225,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='WAITING FOR CHANNEL':fontcolor=0xFFD429:fontsize=34:x=(w-text_w)/2:y=335,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Choose a channel in the Remort TV app':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=415" \
-              "${COMMON_OUT[@]}"
+            while [ "$(date +%s)" -lt "$STOP_AT" ]; do
+              NOW="$(date +%s)"
+              REMAINING=$((STOP_AT - NOW))
+              [ "$REMAINING" -gt 0 ] || break
+              set +e
+              ffmpeg -hide_banner -loglevel warning -re \
+                -f lavfi -i "color=c=0x050505:s=1280x720:r=30" \
+                -f lavfi -i "anullsrc=channel_layout=stereo:sample_rate=44100" \
+                -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='REMORT TV':fontcolor=white:fontsize=56:x=(w-text_w)/2:y=225,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='WAITING FOR CHANNEL':fontcolor=0xFFD429:fontsize=34:x=(w-text_w)/2:y=335,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Choose a channel in the Remort TV app':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=415" \
+                -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -r 30 -g 60 -b:v 2500k -maxrate 2500k -bufsize 5000k \
+                -c:a aac -b:a 128k -ar 44100 -ac 2 -f flv -t "$REMAINING" "$TARGET"
+              RESULT=$?
+              set -e
+              if [ "$(date +%s)" -ge "$STOP_AT" ]; then break; fi
+              echo "Standby ingest disconnected (code $RESULT); retrying after 3 seconds."
+              sleep 3
+            done
+            echo "Standby deadline reached."
+            exit 0
           fi
 
           echo "Starting the selected authorized source. Source URL is intentionally not printed."
