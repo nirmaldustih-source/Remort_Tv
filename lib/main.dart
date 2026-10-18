@@ -89,6 +89,7 @@ class _HomePageState extends State<HomePage> {
   String error = '';
   DateTime? endsAt;
   DateTime? lastActionAt;
+  String lastAction = '';
 
   bool enabled = false;
   bool loading = false;
@@ -155,6 +156,7 @@ class _HomePageState extends State<HomePage> {
       lastActionAt = last == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(last);
+      lastAction = p.getString('lastAction') ?? '';
       backendMessage = enabled
           ? (currentChannelName.isEmpty
               ? 'STARTING STANDBY'
@@ -240,6 +242,7 @@ class _HomePageState extends State<HomePage> {
     if (actionTime != null) {
       await p.setInt('lastActionAt', actionTime.millisecondsSinceEpoch);
     }
+    await p.setString('lastAction', lastAction);
   }
 
   Future<void> _dispatchRemote({
@@ -298,6 +301,7 @@ class _HomePageState extends State<HomePage> {
         currentChannelUrl = '';
         endsAt = start.add(duration);
         lastActionAt = start;
+        lastAction = 'standby';
         backendMessage = 'CONNECTING TO YOUTUBE';
         error = '';
         autoStopRequested = false;
@@ -328,10 +332,14 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (!enabled) return;
+    final previousAction = currentChannelUrl.isEmpty ? 'standby' : 'stream';
     setState(() {
       remoteBusy = true;
+      lastAction = 'stop';
+      lastActionAt = DateTime.now();
       backendMessage = automatic ? 'AUTO-STOPPING' : 'STOPPING STREAM';
     });
+    await _persistRemoteState();
     try {
       await _dispatchRemote(action: 'stop');
       if (!mounted) return;
@@ -345,6 +353,7 @@ class _HomePageState extends State<HomePage> {
         error = '';
         autoStopRequested = false;
         lastActionAt = DateTime.now();
+        lastAction = 'stop';
       });
       await _persistRemoteState();
       if (!automatic) _notice('Stream stop request එක යැව්වා.');
@@ -353,9 +362,11 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() {
         remoteBusy = false;
+        lastAction = previousAction;
         backendMessage = 'STOP FAILED';
         error = e.toString();
       });
+      await _persistRemoteState();
       if (automatic) autoStopRequested = false;
       _notice('Stop request එක යවන්න බැරි වුණා: ' + e.toString());
     }
@@ -379,6 +390,7 @@ class _HomePageState extends State<HomePage> {
       backendMessage = 'SWITCHING CHANNEL';
       error = '';
       lastActionAt = DateTime.now();
+      lastAction = 'stream';
     });
     await _persistRemoteState();
     try {
@@ -444,6 +456,10 @@ class _HomePageState extends State<HomePage> {
       final conclusion = run['conclusion']?.toString() ?? '';
       if (status == 'queued' || status == 'in_progress' || status == 'requested') {
         if (!mounted) return;
+        if (lastAction == 'stop') {
+          if (!remoteBusy) setState(() => backendMessage = 'STOPPING STREAM');
+          return;
+        }
         if (!remoteBusy) {
           setState(() {
             enabled = true;
@@ -462,6 +478,7 @@ class _HomePageState extends State<HomePage> {
           backendMessage = conclusion == 'success'
               ? 'STREAM ENDED'
               : 'STREAM ERROR';
+          lastAction = 'stop';
           error = conclusion == 'success'
               ? ''
               : 'GitHub streaming workflow ended with: ' + conclusion;
