@@ -50,6 +50,7 @@ jobs:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           ACTION_MODE: ${{ inputs.action }}
           SOURCE_URL: ${{ inputs.source_url }}
+          AUTHORIZED_SOURCE_HOSTS: ${{ secrets.AUTHORIZED_SOURCE_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$YOUTUBE_RTMPS_URL" || { echo "::error::Missing repository secret YOUTUBE_RTMPS_URL"; exit 1; }
@@ -58,9 +59,18 @@ jobs:
             python3 - <<'PY'
           import os
           from urllib.parse import urlparse
-          u = urlparse(os.environ.get("SOURCE_URL", "").strip())
-          if u.scheme not in ("http", "https") or not u.netloc:
-              raise SystemExit("A valid authorized HTTP(S) source_url is required for action=stream.")
+          source = urlparse(os.environ.get("SOURCE_URL", "").strip())
+          allowed_hosts = {
+              host.strip().lower().rstrip(".")
+              for host in os.environ.get("AUTHORIZED_SOURCE_HOSTS", "").split(",")
+              if host.strip()
+          }
+          if source.scheme not in ("http", "https") or not source.hostname:
+              raise SystemExit("A valid HTTP(S) source URL is required for stream mode.")
+          if not allowed_hosts:
+              raise SystemExit("Missing repository secret AUTHORIZED_SOURCE_HOSTS. Add only hosts you are authorized to retransmit.")
+          if source.hostname.lower().rstrip(".") not in allowed_hosts:
+              raise SystemExit("This source host is not in AUTHORIZED_SOURCE_HOSTS. Add only a host you have permission to retransmit.")
           PY
           fi
           echo "Configuration validated."
