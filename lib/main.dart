@@ -228,6 +228,48 @@ class _HomePageState extends State<HomePage> {
             '/actions/workflows/stream-control.yml/runs?per_page=1',
       );
 
+  Uri _workflowJobsUri(int runId) => Uri.parse(
+        'https://api.github.com/repos/' +
+            Uri.encodeComponent(owner) +
+            '/' +
+            Uri.encodeComponent(repository) +
+            '/actions/runs/' +
+            runId.toString() +
+            '/jobs?per_page=10',
+      );
+
+  Future<bool> _isOutputStepRunning(int runId, String token) async {
+    try {
+      final response = await httpClient.get(
+        _workflowJobsUri(runId),
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': 'Bearer ' + token,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+      ).timeout(requestTimeout);
+      if (response.statusCode != 200) return false;
+      final decoded = jsonDecode(response.body);
+      final jobs = decoded is Map<String, dynamic> ? decoded['jobs'] : null;
+      if (jobs is! List || jobs.isEmpty) return false;
+      for (final rawJob in jobs) {
+        if (rawJob is! Map) continue;
+        final steps = rawJob['steps'];
+        if (steps is! List) continue;
+        for (final rawStep in steps) {
+          if (rawStep is! Map) continue;
+          if (rawStep['name'] == 'Stream standby slate or selected authorized channel' &&
+              rawStep['status'] == 'in_progress') {
+            return true;
+          }
+        }
+      }
+    } catch (_) {
+      // Status polling is best-effort; the underlying workflow can still run.
+    }
+    return false;
+  }
+
   Future<void> _persistRemoteState() async {
     final p = await SharedPreferences.getInstance();
     await p.setBool('enabled', enabled);
@@ -460,12 +502,24 @@ class _HomePageState extends State<HomePage> {
           if (!remoteBusy) setState(() => backendMessage = 'STOPPING STREAM');
           return;
         }
+        var outputStepRunning = false;
+        final runId = run['id'];
+        if (runId is int && status == 'in_progress') {
+          outputStepRunning = await _isOutputStepRunning(runId, token);
+        }
+        if (!mounted) return;
         if (!remoteBusy) {
           setState(() {
             enabled = true;
-            backendMessage = currentChannelName.isEmpty
-                ? 'STANDBY — YOUTUBE CONNECTING'
-                : 'NOW STREAMING';
+            if (outputStepRunning) {
+              backendMessage = currentChannelName.isEmpty
+                  ? 'YOUTUBE STANDBY ACTIVE'
+                  : 'NOW STREAMING';
+            } else {
+              backendMessage = currentChannelName.isEmpty
+                  ? 'PREPARING YOUTUBE STANDBY'
+                  : 'CONNECTING TO CHANNEL';
+            }
             error = '';
           });
           await _persistRemoteState();
