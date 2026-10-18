@@ -32,6 +32,8 @@ jobs:
           cache: true
       - name: Generate Android project scaffolding
         run: flutter create --platforms=android --org=com.remorttv --project-name=remort_tv --no-pub .
+      - name: Remove generated starter widget test
+        run: rm -f test/widget_test.dart
       - name: Install icon generator dependency
         run: python3 -m pip install --quiet pillow
       - name: Generate app icon
