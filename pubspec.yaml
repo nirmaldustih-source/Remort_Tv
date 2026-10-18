@@ -17,6 +17,10 @@ dependencies:
   media_kit_video: ^2.0.1
   media_kit_libs_android_video: ^1.3.8
 
+dependency_overrides:
+  # Avoid a runtime method-signature mismatch in the newest Android implementation.
+  shared_preferences_android: 2.4.17
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
