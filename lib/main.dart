@@ -664,7 +664,6 @@ class _HomePageState extends State<HomePage> {
                         Text(
                           countdown,
                           style: const TextStyle(
-                              fontFeatures: [],
                               color: yellow,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.2),
@@ -905,6 +904,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late int cutoff;
   bool showToken = false;
   bool saving = false;
+  bool tokenLoaded = false;
 
   @override
   void initState() {
@@ -920,8 +920,13 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _loadToken() async {
-    githubToken.text = await vault.read(key: 'githubToken') ?? '';
-    if (mounted) setState(() {});
+    try {
+      githubToken.text = await vault.read(key: 'githubToken') ?? '';
+    } catch (_) {
+      githubToken.text = '';
+    } finally {
+      if (mounted) setState(() => tokenLoaded = true);
+    }
   }
 
   void message(String value) {
@@ -1107,7 +1112,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: saving ? null : save,
+              onPressed: saving || !tokenLoaded ? null : save,
               icon: const Icon(Icons.save),
               label: Text(saving ? 'SAVING...' : 'SAVE SETTINGS'),
               style: FilledButton.styleFrom(
