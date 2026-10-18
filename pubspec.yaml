@@ -1,7 +1,7 @@
 name: remort_tv
-description: Personal IPTV playlist browser and local stream player.
+description: Personal IPTV playlist browser and remote YouTube Live stream controller.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -13,9 +13,6 @@ dependencies:
   shared_preferences: ^2.5.3
   flutter_secure_storage: ^9.2.4
   url_launcher: ^6.3.2
-  media_kit: ^1.2.6
-  media_kit_video: ^2.0.1
-  media_kit_libs_android_video: ^1.3.8
 
 dependency_overrides:
   # Avoid a runtime method-signature mismatch in the newest Android implementation.
