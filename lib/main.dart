@@ -529,6 +529,8 @@ class _HomePageState extends State<HomePage> {
         setState(() {
           enabled = false;
           endsAt = null;
+          currentChannelName = '';
+          currentChannelUrl = '';
           backendMessage = conclusion == 'success'
               ? 'STREAM ENDED'
               : 'STREAM ERROR';
