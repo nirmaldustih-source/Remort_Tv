@@ -31,7 +31,8 @@ jobs:
           channel: stable
           cache: true
       - name: Validate streaming workflow YAML
-        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/stream-control.yml", aliases: true); puts "Streaming workflow YAML parsed successfully"'
+        run: |
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/stream-control.yml", aliases: true); puts "Streaming workflow YAML parsed successfully"'
       - name: Generate Android project scaffolding
         run: flutter create --platforms=android --org=com.remorttv --project-name=remort_tv --no-pub .
       - name: Remove generated starter widget test
