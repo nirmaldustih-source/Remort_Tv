@@ -1,0 +1,130 @@
+name: Remort TV Live Stream Controller
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Remote action'
+        required: true
+        type: choice
+        options:
+          - standby
+          - stream
+          - stop
+      source_url:
+        description: 'Authorized HTTP(S) stream URL; used only for action=stream'
+        required: false
+        type: string
+      ends_at:
+        description: 'Unix timestamp when the remote stream should stop'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# A new action (switch channel or stop) cancels the currently running stream job.
+concurrency:
+  group: remort-tv-live-${{ github.repository }}
+  cancel-in-progress: true
+
+jobs:
+  live-stream:
+    name: Control YouTube Live stream
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Install FFmpeg
+        if: inputs.action != 'stop'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Validate configuration
+        if: inputs.action != 'stop'
+        env:
+          YOUTUBE_RTMPS_URL: ${{ secrets.YOUTUBE_RTMPS_URL }}
+          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+          ACTION_MODE: ${{ inputs.action }}
+          SOURCE_URL: ${{ inputs.source_url }}
+        run: |
+          set -euo pipefail
+          test -n "$YOUTUBE_RTMPS_URL" || { echo "::error::Missing repository secret YOUTUBE_RTMPS_URL"; exit 1; }
+          test -n "$YOUTUBE_STREAM_KEY" || { echo "::error::Missing repository secret YOUTUBE_STREAM_KEY"; exit 1; }
+          if [ "$ACTION_MODE" = "stream" ]; then
+            python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          u = urlparse(os.environ.get("SOURCE_URL", "").strip())
+          if u.scheme not in ("http", "https") or not u.netloc:
+              raise SystemExit("A valid authorized HTTP(S) source_url is required for action=stream.")
+          PY
+          fi
+          echo "Configuration validated."
+
+      - name: Stream standby slate or selected authorized channel
+        if: inputs.action != 'stop'
+        env:
+          YOUTUBE_RTMPS_URL: ${{ secrets.YOUTUBE_RTMPS_URL }}
+          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+          ACTION_MODE: ${{ inputs.action }}
+          SOURCE_URL: ${{ inputs.source_url }}
+          ENDS_AT: ${{ inputs.ends_at }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Never print the endpoint or stream key to logs.
+          TARGET="${YOUTUBE_RTMPS_URL%/}/${YOUTUBE_STREAM_KEY}"
+          NOW="$(date +%s)"
+          if [[ "${ENDS_AT:-}" =~ ^[0-9]+$ ]]; then
+            STOP_AT="$ENDS_AT"
+          else
+            STOP_AT=$((NOW + 21600))
+          fi
+          REMAINING=$((STOP_AT - NOW))
+          if [ "$REMAINING" -le 0 ]; then
+            echo "Auto-stop deadline has passed; not starting a stream."
+            exit 0
+          fi
+
+          COMMON_OUT=(-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -r 30 -g 60 -b:v 2500k -maxrate 2500k -bufsize 5000k -c:a aac -b:a 128k -ar 44100 -ac 2 -f flv -t "$REMAINING" "$TARGET")
+
+          if [ "$ACTION_MODE" = "standby" ]; then
+            echo "Starting standby slate. Select a channel in Remort TV to switch the stream."
+            exec ffmpeg -hide_banner -loglevel warning -re \
+              -f lavfi -i "color=c=0x050505:s=1280x720:r=30" \
+              -f lavfi -i "anullsrc=channel_layout=stereo:sample_rate=44100" \
+              -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='REMORT TV':fontcolor=white:fontsize=56:x=(w-text_w)/2:y=225,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='WAITING FOR CHANNEL':fontcolor=0xFFD429:fontsize=34:x=(w-text_w)/2:y=335,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Choose a channel in the Remort TV app':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=415" \
+              "${COMMON_OUT[@]}"
+          fi
+
+          echo "Starting the selected authorized source. Source URL is intentionally not printed."
+          while [ "$(date +%s)" -lt "$STOP_AT" ]; do
+            NOW="$(date +%s)"
+            REMAINING=$((STOP_AT - NOW))
+            [ "$REMAINING" -gt 0 ] || break
+            set +e
+            ffmpeg -hide_banner -loglevel warning -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 4 -rw_timeout 15000000 \
+              -re -i "$SOURCE_URL" -map 0:v:0 -map '0:a:0?' \
+              -vf "scale=w=1280:h=720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1" \
+              -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -r 30 -g 60 -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -c:a aac -b:a 128k -ar 44100 -ac 2 -f flv -t "$REMAINING" "$TARGET"
+            RESULT=$?
+            set -e
+            if [ "$(date +%s)" -ge "$STOP_AT" ]; then
+              break
+            fi
+            echo "Source ended or connection was interrupted (code $RESULT); retrying after 3 seconds."
+            sleep 3
+          done
+          echo "Remote stream time limit reached."
+
+      - name: Stop acknowledgement
+        if: inputs.action == 'stop'
+        run: echo "Stop requested; concurrency has cancelled the previously running stream job."
+
+      - name: Show configuration reminder on failure
+        if: failure()
+        run: |
+          echo "::notice::Check repository Actions secrets YOUTUBE_RTMPS_URL and YOUTUBE_STREAM_KEY, the source URL, and the workflow logs. Do not paste stream keys into logs or source code."
