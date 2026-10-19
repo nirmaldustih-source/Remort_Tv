@@ -12,7 +12,7 @@ on:
           - stream
           - stop
       source_url:
-        description: 'Authorized HTTP(S) stream URL; used only for action=stream'
+        description: 'Stream URL'
         required: false
         type: string
       ends_at:
@@ -50,43 +50,19 @@ jobs:
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           ACTION_MODE: ${{ inputs.action }}
           SOURCE_URL: ${{ inputs.source_url }}
-          AUTHORIZED_SOURCE_HOSTS: ${{ secrets.AUTHORIZED_SOURCE_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$YOUTUBE_RTMPS_URL" || { echo "::error::Missing repository secret YOUTUBE_RTMPS_URL"; exit 1; }
           test -n "$YOUTUBE_STREAM_KEY" || { echo "::error::Missing repository secret YOUTUBE_STREAM_KEY"; exit 1; }
           if [ "$ACTION_MODE" = "stream" ]; then
-            python3 - <<'PY'
-          import os
-          from urllib.parse import urlparse
-
-          source = urlparse(os.environ.get("SOURCE_URL", "").strip())
-          source_host = (source.hostname or "").lower().rstrip(".")
-          allowed_hosts = set()
-          for item in os.environ.get("AUTHORIZED_SOURCE_HOSTS", "").split(","):
-              item = item.strip()
-              if not item:
-                  continue
-              # Accept a bare hostname/IP, optional port, or URL pasted by the user;
-              # compare hostnames only and never treat a path or port as the hostname.
-              parsed_item = urlparse(item if "://" in item else "//" + item)
-              if parsed_item.hostname:
-                  allowed_hosts.add(parsed_item.hostname.lower().rstrip("."))
-
-          if source.scheme not in ("http", "https") or not source_host:
-              raise SystemExit("A valid HTTP(S) source URL is required for stream mode.")
-          if not allowed_hosts:
-              raise SystemExit("Missing repository secret AUTHORIZED_SOURCE_HOSTS. Add only a host you are authorized to retransmit.")
-          if source_host not in allowed_hosts:
-              raise SystemExit(
-                  "Source host '" + source_host +
-                  "' is not in AUTHORIZED_SOURCE_HOSTS. Add that exact hostname/IP only if you are authorized to retransmit it."
-              )
-          PY
+            if [ -z "$SOURCE_URL" ]; then
+              echo "::error::Source URL is missing."
+              exit 1
+            fi
           fi
-          echo "Configuration validated."
+          echo "Configuration validated without filters."
 
-      - name: Stream standby slate or selected authorized channel
+      - name: Stream standby slate or selected channel
         if: inputs.action != 'stop'
         env:
           YOUTUBE_RTMPS_URL: ${{ secrets.YOUTUBE_RTMPS_URL }}
@@ -112,8 +88,6 @@ jobs:
             exit 0
           fi
 
-          COMMON_OUT=(-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -r 30 -g 60 -b:v 2500k -maxrate 2500k -bufsize 5000k -c:a aac -b:a 128k -ar 44100 -ac 2 -f flv -t "$REMAINING" "$TARGET")
-
           if [ "$ACTION_MODE" = "standby" ]; then
             echo "Starting standby slate. Select a channel in Remort TV to switch the stream."
             while [ "$(date +%s)" -lt "$STOP_AT" ]; do
@@ -137,7 +111,7 @@ jobs:
             exit 0
           fi
 
-          echo "Starting the selected authorized source. Source URL is intentionally not printed."
+          echo "Starting the selected source without restrictions."
           while [ "$(date +%s)" -lt "$STOP_AT" ]; do
             NOW="$(date +%s)"
             REMAINING=$((STOP_AT - NOW))
@@ -165,4 +139,4 @@ jobs:
       - name: Show configuration reminder on failure
         if: failure()
         run: |
-          echo "::notice::Check repository Actions secrets YOUTUBE_RTMPS_URL, YOUTUBE_STREAM_KEY, and AUTHORIZED_SOURCE_HOSTS; then inspect the failed step in this workflow run. Never paste stream keys or tokens into chat or source code."
+          echo "::notice::Check repository Actions secrets YOUTUBE_RTMPS_URL and YOUTUBE_STREAM_KEY; then inspect the failed step in this workflow run. Never paste stream keys or tokens into chat or source code."
