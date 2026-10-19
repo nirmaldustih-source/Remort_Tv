@@ -1207,7 +1207,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Repository Settings → Secrets and variables → Actions යටතේ secrets තුනක් හදන්න: YOUTUBE_RTMPS_URL (YouTube server URL), YOUTUBE_STREAM_KEY (secret key), AUTHORIZED_SOURCE_HOSTS (ඔයාට retransmit කිරීමට අවසර ඇති stream hostnames, comma-separated). Allowlist එකේ නැති domain එකක channel එක stream වෙන්නේ නැහැ. Stream key/token app code එකට හෝ chat එකට දාන්න එපා.',
+              'Repository Settings → Secrets and variables → Actions යටතේ secrets තුනක් හදන්න: YOUTUBE_RTMPS_URL (YouTube server URL), YOUTUBE_STREAM_KEY (secret key), AUTHORIZED_SOURCE_HOSTS (ඔයාට retransmit කිරීමට අවසර ඇති hostname/IP ලැයිස්තුව, comma-separated; උදා: media.example.com හෝ 185.47.212.25). Port එක තිබුණත් හරි, workflow එක host එක පමණක් compare කරනවා. Stream key/token app code එකට හෝ chat එකට දාන්න එපා.',
               style: TextStyle(color: muted, fontSize: 12),
             ),
             const SizedBox(height: 24),
