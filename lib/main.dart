@@ -521,7 +521,9 @@ class _HomePageState extends State<HomePage> {
       final last = lastActionAt;
       if (createdAt != null &&
           last != null &&
-          createdAt.isBefore(last.subtract(const Duration(seconds: 30)))) {
+          createdAt.isBefore(last.subtract(const Duration(seconds: 5)))) {
+        // Do not let the previous channel's still-running job make the new
+        // channel look live while GitHub is still creating the new run.
         return;
       }
       final status = run['status']?.toString() ?? '';
