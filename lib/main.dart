@@ -270,6 +270,36 @@ class _HomePageState extends State<HomePage> {
     return false;
   }
 
+  Future<String?> _failedWorkflowStepName(int runId, String token) async {
+    try {
+      final response = await httpClient.get(
+        _workflowJobsUri(runId),
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': 'Bearer ' + token,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+      ).timeout(requestTimeout);
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      final jobs = decoded is Map<String, dynamic> ? decoded['jobs'] : null;
+      if (jobs is! List) return null;
+      for (final rawJob in jobs) {
+        if (rawJob is! Map) continue;
+        final steps = rawJob['steps'];
+        if (steps is! List) continue;
+        for (final rawStep in steps) {
+          if (rawStep is Map && rawStep['conclusion'] == 'failure') {
+            return rawStep['name']?.toString();
+          }
+        }
+      }
+    } catch (_) {
+      // The run details page remains available when this status lookup fails.
+    }
+    return null;
+  }
+
   Future<void> _persistRemoteState() async {
     final p = await SharedPreferences.getInstance();
     await p.setBool('enabled', enabled);
@@ -524,24 +554,36 @@ class _HomePageState extends State<HomePage> {
           });
           await _persistRemoteState();
         }
-      } else if (status == 'completed' && enabled && !remoteBusy) {
+      } else if (status == 'completed' && !remoteBusy && mounted) {
+        final runId = run['id'];
+        String? failedStep;
+        if (conclusion != 'success' && runId is int) {
+          failedStep = await _failedWorkflowStepName(runId, token);
+        }
         if (!mounted) return;
         setState(() {
-          enabled = false;
-          endsAt = null;
-          currentChannelName = '';
-          currentChannelUrl = '';
-          backendMessage = conclusion == 'success'
-              ? 'STREAM ENDED'
-              : 'STREAM ERROR';
-          lastAction = 'stop';
-          error = conclusion == 'success'
-              ? ''
-              : 'GitHub streaming workflow ended with: ' + conclusion;
+          if (enabled) {
+            enabled = false;
+            endsAt = null;
+            currentChannelName = '';
+            currentChannelUrl = '';
+          }
+          if (conclusion == 'success') {
+            backendMessage = backendMessage == 'STREAM ENDED'
+                ? 'STREAM ENDED'
+                : 'STREAM STOPPED';
+            error = '';
+            lastAction = 'stop';
+          } else {
+            // Keep failures visible; do not overwrite them as "STOPPED" on the next poll.
+            backendMessage = 'STREAM ERROR';
+            error = failedStep == null
+                ? 'GitHub workflow failed. Open Actions run details for the reason.'
+                : 'GitHub workflow failed at: ' + failedStep +
+                    '. Open Actions run details for the reason.';
+          }
         });
         await _persistRemoteState();
-      } else if (status == 'completed' && !enabled && !remoteBusy && mounted) {
-        setState(() => backendMessage = 'STREAM STOPPED');
       }
     } catch (e) {
       if (!silent && mounted) _notice('Status check failed: ' + e.toString());
