@@ -59,18 +59,29 @@ jobs:
             python3 - <<'PY'
           import os
           from urllib.parse import urlparse
+
           source = urlparse(os.environ.get("SOURCE_URL", "").strip())
-          allowed_hosts = {
-              host.strip().lower().rstrip(".")
-              for host in os.environ.get("AUTHORIZED_SOURCE_HOSTS", "").split(",")
-              if host.strip()
-          }
-          if source.scheme not in ("http", "https") or not source.hostname:
+          source_host = (source.hostname or "").lower().rstrip(".")
+          allowed_hosts = set()
+          for item in os.environ.get("AUTHORIZED_SOURCE_HOSTS", "").split(","):
+              item = item.strip()
+              if not item:
+                  continue
+              # Accept a bare hostname/IP, optional port, or URL pasted by the user;
+              # compare hostnames only and never treat a path or port as the hostname.
+              parsed_item = urlparse(item if "://" in item else "//" + item)
+              if parsed_item.hostname:
+                  allowed_hosts.add(parsed_item.hostname.lower().rstrip("."))
+
+          if source.scheme not in ("http", "https") or not source_host:
               raise SystemExit("A valid HTTP(S) source URL is required for stream mode.")
           if not allowed_hosts:
-              raise SystemExit("Missing repository secret AUTHORIZED_SOURCE_HOSTS. Add only hosts you are authorized to retransmit.")
-          if source.hostname.lower().rstrip(".") not in allowed_hosts:
-              raise SystemExit("This source host is not in AUTHORIZED_SOURCE_HOSTS. Add only a host you have permission to retransmit.")
+              raise SystemExit("Missing repository secret AUTHORIZED_SOURCE_HOSTS. Add only a host you are authorized to retransmit.")
+          if source_host not in allowed_hosts:
+              raise SystemExit(
+                  "Source host '" + source_host +
+                  "' is not in AUTHORIZED_SOURCE_HOSTS. Add that exact hostname/IP only if you are authorized to retransmit it."
+              )
           PY
           fi
           echo "Configuration validated."
@@ -154,4 +165,4 @@ jobs:
       - name: Show configuration reminder on failure
         if: failure()
         run: |
-          echo "::notice::Check repository Actions secrets YOUTUBE_RTMPS_URL and YOUTUBE_STREAM_KEY, the source URL, and the workflow logs. Do not paste stream keys into logs or source code."
+          echo "::notice::Check repository Actions secrets YOUTUBE_RTMPS_URL, YOUTUBE_STREAM_KEY, and AUTHORIZED_SOURCE_HOSTS; then inspect the failed step in this workflow run. Never paste stream keys or tokens into chat or source code."
