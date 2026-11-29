@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   live-stream:
-    name: Control YouTube Live stream
+    name: Control Telegram Live stream
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -46,27 +46,37 @@ jobs:
       - name: Validate configuration
         if: inputs.action != 'stop'
         env:
-          YOUTUBE_RTMPS_URL: ${{ secrets.YOUTUBE_RTMPS_URL }}
-          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+          TELEGRAM_RTMP_URL: ${{ secrets.TELEGRAM_RTMP_URL }}
+          TELEGRAM_STREAM_KEY: ${{ secrets.TELEGRAM_STREAM_KEY }}
           ACTION_MODE: ${{ inputs.action }}
           SOURCE_URL: ${{ inputs.source_url }}
+          AUTHORIZED_SOURCE_HOSTS: ${{ secrets.AUTHORIZED_SOURCE_HOSTS }}
         run: |
           set -euo pipefail
-          test -n "$YOUTUBE_RTMPS_URL" || { echo "::error::Missing repository secret YOUTUBE_RTMPS_URL"; exit 1; }
-          test -n "$YOUTUBE_STREAM_KEY" || { echo "::error::Missing repository secret YOUTUBE_STREAM_KEY"; exit 1; }
+          test -n "$TELEGRAM_RTMP_URL" || { echo "::error::Missing repository secret TELEGRAM_RTMP_URL"; exit 1; }
+          test -n "$TELEGRAM_STREAM_KEY" || { echo "::error::Missing repository secret TELEGRAM_STREAM_KEY"; exit 1; }
           if [ "$ACTION_MODE" = "stream" ]; then
-            if [ -z "$SOURCE_URL" ]; then
-              echo "::error::Source URL is missing."
+            test -n "$SOURCE_URL" || { echo "::error::Source URL is missing."; exit 1; }
+            SOURCE_HOST="$(python3 -c 'import sys,urllib.parse; u=urllib.parse.urlparse(sys.argv[1]); print(u.hostname or "")' "$SOURCE_URL")"
+            test -n "$SOURCE_HOST" || { echo "::error::Invalid source URL."; exit 1; }
+            ALLOWED=0
+            IFS=',' read -ra HOSTS <<< "$AUTHORIZED_SOURCE_HOSTS"
+            for HOST in "${HOSTS[@]}"; do
+              HOST="$(echo "$HOST" | tr '[:upper:]' '[:lower:]' | xargs)"
+              if [ -n "$HOST" ] && [ "$SOURCE_HOST" = "$HOST" ]; then ALLOWED=1; fi
+            done
+            if [ "$ALLOWED" -ne 1 ]; then
+              echo "::error::Source host is not in AUTHORIZED_SOURCE_HOSTS."
               exit 1
             fi
           fi
-          echo "Configuration validated without filters."
+          echo "Telegram configuration and source allowlist validated."
 
-      - name: Stream standby slate or selected channel
+      - name: Stream standby slate or selected authorized channel
         if: inputs.action != 'stop'
         env:
-          YOUTUBE_RTMPS_URL: ${{ secrets.YOUTUBE_RTMPS_URL }}
-          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+          TELEGRAM_RTMP_URL: ${{ secrets.TELEGRAM_RTMP_URL }}
+          TELEGRAM_STREAM_KEY: ${{ secrets.TELEGRAM_STREAM_KEY }}
           ACTION_MODE: ${{ inputs.action }}
           SOURCE_URL: ${{ inputs.source_url }}
           ENDS_AT: ${{ inputs.ends_at }}
@@ -75,7 +85,7 @@ jobs:
           set -euo pipefail
 
           # Never print the endpoint or stream key to logs.
-          TARGET="${YOUTUBE_RTMPS_URL%/}/${YOUTUBE_STREAM_KEY}"
+          TARGET="${TELEGRAM_RTMP_URL%/}/${TELEGRAM_STREAM_KEY}"
           NOW="$(date +%s)"
           if [[ "${ENDS_AT:-}" =~ ^[0-9]+$ ]]; then
             STOP_AT="$ENDS_AT"
@@ -89,7 +99,7 @@ jobs:
           fi
 
           if [ "$ACTION_MODE" = "standby" ]; then
-            echo "Starting standby slate. Select a channel in Remort TV to switch the stream."
+            echo "Starting Telegram standby slate. Select a channel in Remort TV to switch the Telegram stream."
             while [ "$(date +%s)" -lt "$STOP_AT" ]; do
               NOW="$(date +%s)"
               REMAINING=$((STOP_AT - NOW))
@@ -111,7 +121,7 @@ jobs:
             exit 0
           fi
 
-          echo "Starting the selected source without restrictions."
+          echo "Checking source authorization before sending the selected source to Telegram."
           while [ "$(date +%s)" -lt "$STOP_AT" ]; do
             NOW="$(date +%s)"
             REMAINING=$((STOP_AT - NOW))
@@ -139,4 +149,4 @@ jobs:
       - name: Show configuration reminder on failure
         if: failure()
         run: |
-          echo "::notice::Check repository Actions secrets YOUTUBE_RTMPS_URL and YOUTUBE_STREAM_KEY; then inspect the failed step in this workflow run. Never paste stream keys or tokens into chat or source code."
+          echo "::notice::Check TELEGRAM_RTMP_URL, TELEGRAM_STREAM_KEY and AUTHORIZED_SOURCE_HOSTS in repository Actions secrets. Never paste stream keys or tokens into chat, workflow inputs, or source code."
