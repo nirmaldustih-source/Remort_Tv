@@ -1,5 +1,5 @@
 name: remort_tv
-description: Personal IPTV playlist browser and remote YouTube Live stream controller.
+description: Personal IPTV playlist browser and Telegram Live RTMP remote controller.
 publish_to: 'none'
 version: 1.0.0+2
 
