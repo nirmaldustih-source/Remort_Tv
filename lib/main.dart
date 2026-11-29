@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:sodium/sodium.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -20,9 +22,11 @@ const defaultRepository = 'Remort_Tv';
 const vault = FlutterSecureStorage();
 const requestTimeout = Duration(seconds: 25);
 const maxSession = Duration(hours: 6);
+late final Sodium sodium;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  sodium = await SodiumInit.init();
   runApp(const RemortTvApp());
 }
 
@@ -374,7 +378,7 @@ class _HomePageState extends State<HomePage> {
         endsAt = start.add(duration);
         lastActionAt = start;
         lastAction = 'standby';
-        backendMessage = 'CONNECTING TO YOUTUBE';
+        backendMessage = 'CONNECTING TO TELEGRAM';
         error = '';
         autoStopRequested = false;
       });
@@ -386,7 +390,7 @@ class _HomePageState extends State<HomePage> {
           remoteBusy = false;
           backendMessage = 'STARTING STANDBY';
         });
-        _notice('Standby request එක GitHub වෙත යැව්වා. YouTube connection එක ආරම්භ වෙමින්.');
+        _notice('Standby request එක GitHub වෙත යැව්වා. Telegram Live connection එක ආරම්භ වෙමින්.');
         unawaited(refreshRemoteStatus(silent: true));
       } catch (e) {
         if (!mounted) return;
@@ -472,7 +476,7 @@ class _HomePageState extends State<HomePage> {
         remoteBusy = false;
         backendMessage = 'CONNECTING TO ' + channel.name.toUpperCase();
       });
-      _notice(channel.name + ' YouTube Live වෙත යැවීමට request කළා.');
+      _notice(channel.name + ' Telegram Live වෙත යැවීමට request කළා.');
       unawaited(refreshRemoteStatus(silent: true));
     } catch (e) {
       if (!mounted) return;
@@ -545,11 +549,11 @@ class _HomePageState extends State<HomePage> {
             enabled = true;
             if (outputStepRunning) {
               backendMessage = currentChannelName.isEmpty
-                  ? 'YOUTUBE STANDBY ACTIVE'
+                  ? 'TELEGRAM STANDBY ACTIVE'
                   : 'NOW STREAMING';
             } else {
               backendMessage = currentChannelName.isEmpty
-                  ? 'PREPARING YOUTUBE STANDBY'
+                  ? 'PREPARING TELEGRAM STANDBY'
                   : 'CONNECTING TO CHANNEL';
             }
             error = '';
@@ -729,7 +733,7 @@ class _HomePageState extends State<HomePage> {
                             Text(
                               currentChannelName.isEmpty
                                   ? (enabled
-                                      ? 'YouTube standby screen is requested'
+                                      ? 'Telegram standby screen is requested'
                                       : 'Turn ON to start the remote stream')
                                   : currentChannelName,
                               maxLines: 1,
@@ -800,29 +804,15 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: openYoutube,
-                      icon: const Icon(Icons.smart_display),
-                      label: const Text('YOUTUBE LIVE'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: yellow,
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: loading ? null : () => loadPlaylist(),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('RELOAD'),
-                  ),
-                ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: OutlinedButton.icon(
+                  onPressed: loading ? null : () => loadPlaylist(),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('RELOAD PLAYLIST'),
+                ),
               ),
             ),
             Padding(
@@ -999,10 +989,14 @@ class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController githubOwner;
   late final TextEditingController githubRepository;
   late final TextEditingController githubToken;
+  late final TextEditingController telegramRtmpUrl;
+  late final TextEditingController telegramStreamKey;
+  late final TextEditingController authorizedHosts;
 
   late bool autoCutoff;
   late int cutoff;
   bool showToken = false;
+  bool showStreamKey = false;
   bool saving = false;
   bool tokenLoaded = false;
 
@@ -1014,6 +1008,9 @@ class _SettingsPageState extends State<SettingsPage> {
     githubOwner = TextEditingController(text: widget.githubOwner);
     githubRepository = TextEditingController(text: widget.githubRepository);
     githubToken = TextEditingController();
+    telegramRtmpUrl = TextEditingController();
+    telegramStreamKey = TextEditingController();
+    authorizedHosts = TextEditingController();
     autoCutoff = widget.autoCutoff;
     cutoff = widget.cutoff;
     unawaited(_loadToken());
@@ -1022,6 +1019,9 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _loadToken() async {
     try {
       githubToken.text = await vault.read(key: 'githubToken') ?? '';
+      telegramRtmpUrl.text = await vault.read(key: 'telegramRtmpUrl') ?? '';
+      telegramStreamKey.text = await vault.read(key: 'telegramStreamKey') ?? '';
+      authorizedHosts.text = await vault.read(key: 'authorizedSourceHosts') ?? '';
     } catch (_) {
       githubToken.text = '';
     } finally {
@@ -1043,15 +1043,25 @@ class _SettingsPageState extends State<SettingsPage> {
       message('නිවැරදි HTTP/HTTPS M3U URL එකක් දාන්න.');
       return;
     }
-    final yt = youtube.text.trim();
-    if (yt.isNotEmpty) {
-      final v = Uri.tryParse(yt);
-      if (v == null ||
-          !const ['http', 'https'].contains(v.scheme) ||
-          v.host.isEmpty) {
-        message('YouTube URL එක වැරදියි.');
-        return;
-      }
+    final rtmp = telegramRtmpUrl.text.trim();
+    final streamKey = telegramStreamKey.text.trim();
+    final rtmpUri = Uri.tryParse(rtmp);
+    if (rtmpUri == null ||
+        !const ['rtmp', 'rtmps'].contains(rtmpUri.scheme) ||
+        rtmpUri.host.isEmpty ||
+        streamKey.isEmpty) {
+      message('Telegram RTMP Server URL සහ Stream Key දෙකම දාන්න.');
+      return;
+    }
+    final hosts = authorizedHosts.text.trim();
+    if (hosts.isEmpty) {
+      message('අවසර ඇති source hostnames එකතු කරන්න.');
+      return;
+    }
+    final token = githubToken.text.trim();
+    if (token.isEmpty) {
+      message('GitHub token එක අවශ්‍යයි. Actions සහ Secrets Read/Write permissions දෙන්න.');
+      return;
     }
     if (githubOwner.text.trim().isEmpty ||
         githubRepository.text.trim().isEmpty) {
@@ -1069,13 +1079,19 @@ class _SettingsPageState extends State<SettingsPage> {
       await p.setBool('autoCutoff', autoCutoff);
       await p.setInt('cutoff', cutoff);
 
-      final token = githubToken.text.trim();
-      if (token.isEmpty) {
-        await vault.delete(key: 'githubToken');
-      } else {
-        await vault.write(key: 'githubToken', value: token);
+      await vault.write(key: 'githubToken', value: token);
+      await vault.write(key: 'telegramRtmpUrl', value: rtmp);
+      await vault.write(key: 'telegramStreamKey', value: streamKey);
+      await vault.write(key: 'authorizedSourceHosts', value: hosts);
+      await _syncGitHubSecrets(token, {
+        'TELEGRAM_RTMP_URL': rtmp,
+        'TELEGRAM_STREAM_KEY': streamKey,
+        'AUTHORIZED_SOURCE_HOSTS': hosts,
+      });
+      if (mounted) {
+        message('Telegram settings encrypted ලෙස save සහ sync කළා.');
+        Navigator.pop(context, true);
       }
-      if (mounted) Navigator.pop(context, true);
     } catch (e) {
       message('Save failed: ' + e.toString());
     } finally {
@@ -1083,14 +1099,46 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> openSecrets() async {
-    final uri = Uri.parse(
-        'https://github.com/' +
-            githubOwner.text.trim() +
-            '/' +
-            githubRepository.text.trim() +
-            '/settings/secrets/actions');
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  Future<void> _syncGitHubSecrets(String token, Map<String, String> values) async {
+    final base = 'https://api.github.com/repos/' +
+        Uri.encodeComponent(githubOwner.text.trim()) + '/' +
+        Uri.encodeComponent(githubRepository.text.trim()) + '/actions/secrets';
+    final headers = {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + token,
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    };
+    final keyResponse = await http.get(
+      Uri.parse(base + '/public-key'),
+      headers: headers,
+    ).timeout(requestTimeout);
+    if (keyResponse.statusCode != 200) {
+      throw Exception('GitHub Secrets access failed (HTTP ' +
+          keyResponse.statusCode.toString() +
+          '). Token එකට Actions සහ Secrets Read/Write permissions දෙන්න.');
+    }
+    final keyData = jsonDecode(keyResponse.body) as Map<String, dynamic>;
+    final publicKey = base64.decode(keyData['key'] as String);
+    final keyId = keyData['key_id'] as String;
+    for (final entry in values.entries) {
+      final encrypted = sodium.crypto.box.seal(
+        message: Uint8List.fromList(utf8.encode(entry.value)),
+        publicKey: publicKey,
+      );
+      final response = await http.put(
+        Uri.parse(base + '/' + Uri.encodeComponent(entry.key)),
+        headers: headers,
+        body: jsonEncode({
+          'encrypted_value': base64.encode(encrypted),
+          'key_id': keyId,
+        }),
+      ).timeout(requestTimeout);
+      if (response.statusCode != 201 && response.statusCode != 204) {
+        throw Exception('Could not save ' + entry.key +
+            ' to GitHub Secrets (HTTP ' + response.statusCode.toString() + ').');
+      }
+    }
   }
 
   @override
@@ -1100,6 +1148,9 @@ class _SettingsPageState extends State<SettingsPage> {
     githubOwner.dispose();
     githubRepository.dispose();
     githubToken.dispose();
+    telegramRtmpUrl.dispose();
+    telegramStreamKey.dispose();
+    authorizedHosts.dispose();
     super.dispose();
   }
 
@@ -1124,14 +1175,46 @@ class _SettingsPageState extends State<SettingsPage> {
               style: TextStyle(color: muted, fontSize: 12),
             ),
             const SizedBox(height: 24),
-            const _Header('YOUTUBE LIVE VIEWER LINK'),
+            const _Header('TELEGRAM LIVE CONNECTION'),
             TextField(
-              controller: youtube,
+              controller: telegramRtmpUrl,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                labelText: 'Your YouTube Live watch URL',
-                prefixIcon: Icon(Icons.smart_display, color: yellow),
+                labelText: 'Telegram RTMP Server URL',
+                prefixIcon: Icon(Icons.link, color: yellow),
               ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: telegramStreamKey,
+              obscureText: !showStreamKey,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: 'Telegram Stream Key',
+                prefixIcon: const Icon(Icons.key, color: yellow),
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => showStreamKey = !showStreamKey),
+                  icon: Icon(showStreamKey ? Icons.visibility_off : Icons.visibility),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: authorizedHosts,
+              minLines: 2,
+              maxLines: 3,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Authorized source hosts (comma-separated)',
+                hintText: 'streams.example.com, cdn.example.net',
+                prefixIcon: Icon(Icons.verified_user_outlined, color: yellow),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'ඔයාට නැවත විකාශනය කිරීමට අයිතිය ඇති source වල hostname පමණක් දාන්න. RTMP URL සහ key phone එකේ secure storage එකේ තබා encrypted ලෙස GitHub Secrets වෙත sync කරනවා.',
+              style: TextStyle(color: muted, fontSize: 12),
             ),
             const SizedBox(height: 24),
             const _Header('STREAM AUTO-STOP'),
@@ -1193,21 +1276,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Token එක encrypted Android secure storage එකේ phone එකේ පමණක් තබනවා; source code එකට දාන්නේ නැහැ. Fine-grained token එක මේ repository එකට පමණක් දෙන්න; Actions permission Read and write විය යුතුයි.',
-              style: TextStyle(color: muted, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: openSecrets,
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('OPEN GITHUB ACTIONS SECRETS'),
-              style: OutlinedButton.styleFrom(
-                  foregroundColor: yellow,
-                  side: const BorderSide(color: yellow)),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Repository Settings → Secrets and variables → Actions යටතේ secrets තුනක් හදන්න: YOUTUBE_RTMPS_URL (YouTube server URL), YOUTUBE_STREAM_KEY (secret key), AUTHORIZED_SOURCE_HOSTS (ඔයාට retransmit කිරීමට අවසර ඇති hostname/IP ලැයිස්තුව, comma-separated; උදා: media.example.com හෝ 185.47.212.25). Port එක තිබුණත් හරි, workflow එක host එක පමණක් compare කරනවා. Stream key/token app code එකට හෝ chat එකට දාන්න එපා.',
+              'Token එක phone එකේ secure storage එකේ තබනවා. Repo එකට පමණක් සීමා කළ token එකක් භාවිතා කරන්න; Actions: Read and write සහ Secrets: Read and write permissions දෙන්න. Telegram credentials encrypted ලෙස save කරයි.',
               style: TextStyle(color: muted, fontSize: 12),
             ),
             const SizedBox(height: 24),
