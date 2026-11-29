@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'models/tv_channel.dart';
 import 'services/m3u_parser.dart';
@@ -84,7 +83,6 @@ class _HomePageState extends State<HomePage> {
   Set<String> favourites = {};
 
   String playlist = defaultPlaylist;
-  String youtube = '';
   String owner = defaultOwner;
   String repository = defaultRepository;
   String currentChannelName = '';
@@ -143,7 +141,6 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() {
       playlist = p.getString('playlist') ?? defaultPlaylist;
-      youtube = p.getString('youtube') ?? '';
       owner = p.getString('githubOwner') ?? defaultOwner;
       repository = p.getString('githubRepository') ?? defaultRepository;
       enabled = p.getBool('enabled') ?? false;
@@ -612,7 +609,6 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute(
         builder: (_) => SettingsPage(
           playlist: playlist,
-          youtube: youtube,
           autoCutoff: autoCutoff,
           cutoff: cutoff,
           githubOwner: owner,
@@ -621,17 +617,6 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (changed == true && mounted) await restore();
-  }
-
-  Future<void> openYoutube() async {
-    final uri = Uri.tryParse(youtube.trim());
-    if (uri == null ||
-        !const ['https', 'http'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      _notice('Settings වල YouTube Live viewer link එක save කරන්න.');
-      return;
-    }
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   void _notice(String message) {
@@ -965,7 +950,6 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.playlist,
-    required this.youtube,
     required this.autoCutoff,
     required this.cutoff,
     required this.githubOwner,
@@ -973,7 +957,6 @@ class SettingsPage extends StatefulWidget {
   });
 
   final String playlist;
-  final String youtube;
   final bool autoCutoff;
   final int cutoff;
   final String githubOwner;
@@ -985,7 +968,6 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController playlist;
-  late final TextEditingController youtube;
   late final TextEditingController githubOwner;
   late final TextEditingController githubRepository;
   late final TextEditingController githubToken;
@@ -1004,7 +986,6 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     playlist = TextEditingController(text: widget.playlist);
-    youtube = TextEditingController(text: widget.youtube);
     githubOwner = TextEditingController(text: widget.githubOwner);
     githubRepository = TextEditingController(text: widget.githubRepository);
     githubToken = TextEditingController();
@@ -1073,7 +1054,6 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString('playlist', u.toString());
-      await p.setString('youtube', yt);
       await p.setString('githubOwner', githubOwner.text.trim());
       await p.setString('githubRepository', githubRepository.text.trim());
       await p.setBool('autoCutoff', autoCutoff);
@@ -1144,7 +1124,6 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     playlist.dispose();
-    youtube.dispose();
     githubOwner.dispose();
     githubRepository.dispose();
     githubToken.dispose();
