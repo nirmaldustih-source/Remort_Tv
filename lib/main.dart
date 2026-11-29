@@ -611,8 +611,6 @@ class _HomePageState extends State<HomePage> {
           playlist: playlist,
           autoCutoff: autoCutoff,
           cutoff: cutoff,
-          githubOwner: owner,
-          githubRepository: repository,
         ),
       ),
     );
@@ -952,15 +950,11 @@ class SettingsPage extends StatefulWidget {
     required this.playlist,
     required this.autoCutoff,
     required this.cutoff,
-    required this.githubOwner,
-    required this.githubRepository,
   });
 
   final String playlist;
   final bool autoCutoff;
   final int cutoff;
-  final String githubOwner;
-  final String githubRepository;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -968,8 +962,6 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController playlist;
-  late final TextEditingController githubOwner;
-  late final TextEditingController githubRepository;
   late final TextEditingController githubToken;
   late final TextEditingController telegramRtmpUrl;
   late final TextEditingController telegramStreamKey;
@@ -986,8 +978,6 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     playlist = TextEditingController(text: widget.playlist);
-    githubOwner = TextEditingController(text: widget.githubOwner);
-    githubRepository = TextEditingController(text: widget.githubRepository);
     githubToken = TextEditingController();
     telegramRtmpUrl = TextEditingController();
     telegramStreamKey = TextEditingController();
@@ -1044,18 +1034,10 @@ class _SettingsPageState extends State<SettingsPage> {
       message('GitHub token එක අවශ්‍යයි. Actions සහ Secrets Read/Write permissions දෙන්න.');
       return;
     }
-    if (githubOwner.text.trim().isEmpty ||
-        githubRepository.text.trim().isEmpty) {
-      message('GitHub owner සහ repository name දාන්න.');
-      return;
-    }
-
     setState(() => saving = true);
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString('playlist', u.toString());
-      await p.setString('githubOwner', githubOwner.text.trim());
-      await p.setString('githubRepository', githubRepository.text.trim());
       await p.setBool('autoCutoff', autoCutoff);
       await p.setInt('cutoff', cutoff);
 
@@ -1081,8 +1063,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _syncGitHubSecrets(String token, Map<String, String> values) async {
     final base = 'https://api.github.com/repos/' +
-        Uri.encodeComponent(githubOwner.text.trim()) + '/' +
-        Uri.encodeComponent(githubRepository.text.trim()) + '/actions/secrets';
+        Uri.encodeComponent(defaultOwner) + '/' +
+        Uri.encodeComponent(defaultRepository) + '/actions/secrets';
     final headers = {
       'Accept': 'application/vnd.github+json',
       'Authorization': 'Bearer ' + token,
@@ -1124,8 +1106,6 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     playlist.dispose();
-    githubOwner.dispose();
-    githubRepository.dispose();
     githubToken.dispose();
     telegramRtmpUrl.dispose();
     telegramStreamKey.dispose();
@@ -1221,24 +1201,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 },
               ),
             const SizedBox(height: 24),
-            const _Header('GITHUB REMOTE CONTROL'),
-            TextField(
-              controller: githubOwner,
-              decoration: const InputDecoration(
-                labelText: 'GitHub owner',
-                prefixIcon: Icon(Icons.person_outline, color: yellow),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: githubRepository,
-              decoration: const InputDecoration(
-                labelText: 'Repository name',
-                prefixIcon: Icon(Icons.folder_outlined, color: yellow),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
+            const _Header('APP CONNECTION'),
+            const SizedBox(height: 10),            TextField(
               controller: githubToken,
               obscureText: !showToken,
               autocorrect: false,
