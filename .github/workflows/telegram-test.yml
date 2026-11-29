@@ -1,0 +1,67 @@
+name: Telegram RTMP Connection Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_seconds:
+        description: 'Synthetic test duration in seconds (max 180)'
+        required: true
+        type: choice
+        options:
+          - '60'
+          - '120'
+          - '180'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remort-tv-telegram-test-${{ github.repository }}
+  cancel-in-progress: true
+
+jobs:
+  telegram-test:
+    name: Send a test pattern to Telegram
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate Telegram RTMP secrets
+        env:
+          TELEGRAM_RTMP_URL: ${{ secrets.TELEGRAM_RTMP_URL }}
+          TELEGRAM_STREAM_KEY: ${{ secrets.TELEGRAM_STREAM_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$TELEGRAM_RTMP_URL" || { echo "::error::Add TELEGRAM_RTMP_URL in repository Actions secrets."; exit 1; }
+          test -n "$TELEGRAM_STREAM_KEY" || { echo "::error::Add TELEGRAM_STREAM_KEY in repository Actions secrets."; exit 1; }
+          case "$TELEGRAM_RTMP_URL" in
+            rtmp://*|rtmps://*) ;;
+            *) echo "::error::TELEGRAM_RTMP_URL must start with rtmp:// or rtmps://"; exit 1 ;;
+          esac
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+
+      - name: Stream synthetic test pattern
+        env:
+          TELEGRAM_RTMP_URL: ${{ secrets.TELEGRAM_RTMP_URL }}
+          TELEGRAM_STREAM_KEY: ${{ secrets.TELEGRAM_STREAM_KEY }}
+          DURATION: ${{ inputs.duration_seconds }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET="${TELEGRAM_RTMP_URL%/}/${TELEGRAM_STREAM_KEY}"
+          echo "Sending a generated test pattern to Telegram for ${DURATION} seconds."
+          ffmpeg -hide_banner -loglevel warning -re \
+            -f lavfi -i "testsrc2=size=640x360:rate=25" \
+            -f lavfi -i "sine=frequency=1000:sample_rate=44100" \
+            -t "$DURATION" \
+            -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='REMORT TV TELEGRAM TEST':fontcolor=white:fontsize=24:x=(w-text_w)/2:y=20:box=1:boxcolor=black@0.6" \
+            -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -r 25 -g 50 -b:v 600k -maxrate 600k -bufsize 1200k \
+            -c:a aac -b:a 64k -ar 44100 -ac 2 -f flv "$TARGET"
+          echo "Telegram test stream finished."
+
+      - name: Remind about Telegram playback
+        if: success()
+        run: echo "Open the Telegram channel live stream and check playback. This workflow sends only a generated test pattern, not a TV channel."
