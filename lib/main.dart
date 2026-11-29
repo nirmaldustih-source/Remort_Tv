@@ -1202,13 +1202,14 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             const SizedBox(height: 24),
             const _Header('APP CONNECTION'),
-            const SizedBox(height: 10),            TextField(
+            const SizedBox(height: 10),
+            TextField(
               controller: githubToken,
               obscureText: !showToken,
               autocorrect: false,
               enableSuggestions: false,
               decoration: InputDecoration(
-                labelText: 'Fine-grained GitHub token (Actions read/write)',
+                labelText: 'Fine-grained GitHub token (Actions + Secrets read/write)',
                 prefixIcon: const Icon(Icons.key, color: yellow),
                 suffixIcon: IconButton(
                   onPressed: () => setState(() => showToken = !showToken),
