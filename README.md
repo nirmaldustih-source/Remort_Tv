@@ -1,36 +1,38 @@
 # Remort TV
 
-Flutter Android remote control for a YouTube Live stream worker, using a black-and-yellow UI.
+Flutter Android app for controlling a Telegram Live RTMP stream through a GitHub Actions FFmpeg worker.
 
 ## What it does
-- Loads an editable M3U playlist (default: https://iptv-org.github.io/iptv/index.m3u)
-- Searches channels and supports favourites
-- Player Enable ON starts a YouTube standby slate; selecting a channel requests the worker to switch to that HTTP(S) source
-- The video is sent from a GitHub Actions runner, not played inside the phone app
-- Closing or uninstalling the app does not stop an already-running Actions job
-- OFF cancels the active stream job
-- Optional stream auto-stop: 30 minutes, 1, 2 or 3 hours
-- The hosted runner has a hard six-hour job limit
-- The app saves the GitHub token using Android secure storage; it is not committed to the repository
-- The launcher icon no longer draws an extra outer square
+- Loads an editable M3U playlist and supports search and favourites.
+- The app sends stream-control commands to the GitHub Actions worker; FFmpeg sends the selected authorized source to Telegram Live.
+- Telegram RTMP Server URL and Stream Key are entered in the app Settings and stored in Android secure storage.
+- The app encrypts those credentials with GitHub's repository public key before saving them as GitHub Actions secrets. They are never sent as workflow inputs.
+- Player Enable starts a Telegram standby slate; selecting a channel switches the Telegram stream; OFF cancels the running worker.
+- Optional auto-stop: 30 minutes, 1, 2 or 3 hours. The hosted runner has a hard six-hour job limit.
+- The app does not play the TV video locally. The GitHub Actions runner performs the relay.
 
 ## One-time setup
-1. In YouTube Studio, create/open your live stream and copy its RTMPS server URL and stream key.
-2. In this repository, open Settings → Secrets and variables → Actions. Add:
-   - `YOUTUBE_RTMPS_URL`: the YouTube RTMPS server URL, e.g. the server URL shown by YouTube Studio, not the stream key.
-   - `YOUTUBE_STREAM_KEY`: the separate stream key from YouTube Studio.
-   - `AUTHORIZED_SOURCE_HOSTS`: comma-separated hostnames of streams you own or are explicitly authorized to retransmit (hostnames only, e.g. `media.example.com,cdn.example.com`). Stream mode refuses URLs whose host is not listed.
-3. Create a fine-grained GitHub personal access token limited to this repository, with **Actions: Read and write** permission.
-4. In Remort TV → Settings → GitHub Remote Control, enter owner `nirmaldustih-source`, repository `Remort_Tv`, and the token. Save settings.
-5. Enter the viewer/watch URL in the YouTube Live link field if you want the app's shortcut button.
-6. Turn Player Enable ON. The stream worker should show the Remort TV standby slate. Select a channel to ask the worker to connect to it. Turn OFF to cancel the worker.
+1. Create a Telegram channel and start a Live Stream using the external RTMP/streaming-software option. Copy its RTMP Server URL and Stream Key.
+2. Create a fine-grained GitHub token restricted to this repository with **Actions: Read and write** and **Secrets: Read and write** permissions.
+3. In Remort TV → Settings, enter the Telegram Server URL, Stream Key, and comma-separated authorized source hostnames. Enter the GitHub token and save.
+4. The app securely stores the RTMP details on the phone and uses GitHub's sealed-box encryption to sync them to repository Actions secrets: `TELEGRAM_RTMP_URL`, `TELEGRAM_STREAM_KEY`, and `AUTHORIZED_SOURCE_HOSTS`.
+5. Turn Player Enable ON. The Telegram Live should receive the Remort TV standby slate. Select a channel to switch to that source. Turn OFF to cancel the worker.
 
-## Safety and reliability
-Only relay content that you own or have explicit permission to retransmit. Private/unlisted YouTube visibility does not grant retransmission rights. The default public IPTV playlist contains sources with different operators and rights; do not assume every listed channel is authorized for rebroadcast.
+After this one-time token setup, Telegram credentials can be changed and saved from the app; there is no need to open GitHub Settings manually.
 
-Do not put the GitHub token or stream key in source code, app assets, workflow inputs, or chat. Store the stream key and RTMPS URL only in GitHub Actions secrets. The source-host allowlist is an explicit guardrail, not proof of ownership or broadcast rights; list only domains you are entitled to retransmit. Avoid channel URLs that contain passwords or access tokens. The repository is public, so treat stream source URLs as potentially visible to repository readers.
+## Authorized source restrictions
+Only add hostnames for streams you own or have explicit permission to retransmit. The worker refuses a selected source unless its exact hostname appears in the authorized-host list. A public M3U playlist does not grant rebroadcast rights to its listed channels. Do not assume a channel is authorized just because it is publicly accessible.
 
-This is a personal remote-control setup, not a production broadcasting service. GitHub-hosted runners can start slowly, disconnect, reach the six-hour cap, or have sources that FFmpeg cannot decode. YouTube can show reconnect/loading behavior while a channel switch starts a new runner job. CI can verify that the APK compiles, but an actual YouTube Live test still requires configuring the two repository secrets and using a permitted source.
+The source URL is sent as a workflow-dispatch input and may be visible to repository collaborators in Actions metadata. Avoid URLs containing passwords, access tokens, or other credentials. Use only source URLs that do not embed private credentials.
+
+## Security
+Never paste the GitHub token or Telegram Stream Key into chat, commit them to source code, or put them in workflow inputs. Telegram credentials are encrypted client-side using GitHub's repository public key before the app sends them to the GitHub Secrets API. The GitHub token itself is kept in Android secure storage. Use a fine-grained token limited to this repository.
+
+## Reliability
+This is a personal relay setup, not a production streaming service. GitHub-hosted runners may start slowly, disconnect, reach the six-hour limit, or fail to decode a source. Telegram playback quality and buffering depend on the Telegram ingest and viewer connection; this worker sends one 360/720p-style encoded stream profile rather than a YouTube-style adaptive bitrate ladder.
+
+## Telegram RTMP test
+Open Actions → **Telegram RTMP Connection Test** and run a 60/120/180-second synthetic test pattern. It sends a generated test pattern, not a TV channel.
 
 ## Build
-Open Actions and select **Build Remort TV APK**. After a successful run, download the `remort-tv-release-apk` artifact.
+Open Actions → **Build Remort TV APK**. After a successful run, download the `remort-tv-release-apk` artifact or the GitHub Release APK.
