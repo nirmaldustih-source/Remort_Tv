@@ -5,9 +5,15 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish the APK to GitHub Releases (manual runs only)'
+        required: true
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: remort-tv-build-${{ github.ref }}
@@ -61,4 +67,17 @@ jobs:
           name: remort-tv-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
+      - name: Publish APK to GitHub Releases
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: remort-tv-v${{ github.run_number }}
+          name: Remort TV APK ${{ github.run_number }}
+          body: |
+            Automated Android ARM64 release build of Remort TV.
+
+            Download app-release.apk below and install it on a compatible Android device.
+          files: build/app/outputs/flutter-apk/app-release.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: false
