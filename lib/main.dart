@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:sodium/sodium.dart';
+
 import 'package:sodium/sodium.dart';
 
 import 'package:flutter/material.dart';
@@ -21,9 +24,11 @@ const vault = FlutterSecureStorage();
 const requestTimeout = Duration(seconds: 25);
 const maxSession = Duration(hours: 6);
 late final Sodium sodium;
+late final Sodium sodium;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  sodium = await SodiumInit.init();
   runApp(const RemortTvApp());
 }
 
