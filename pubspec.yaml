@@ -12,7 +12,6 @@ dependencies:
   http: ^1.6.0
   shared_preferences: ^2.5.3
   flutter_secure_storage: ^9.2.4
-  url_launcher: ^6.3.2
   sodium: ^4.0.4
 
 dependency_overrides:
