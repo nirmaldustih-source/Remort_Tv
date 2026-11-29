@@ -3,8 +3,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:sodium/sodium.dart';
 
-import 'package:sodium/sodium.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -23,7 +21,6 @@ const defaultRepository = 'Remort_Tv';
 const vault = FlutterSecureStorage();
 const requestTimeout = Duration(seconds: 25);
 const maxSession = Duration(hours: 6);
-late final Sodium sodium;
 late final Sodium sodium;
 
 Future<void> main() async {
