@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:sodium/sodium.dart';
 
 import 'package:flutter/material.dart';
@@ -25,7 +24,6 @@ late final Sodium sodium;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  sodium = await SodiumInit.init();
   runApp(const RemortTvApp());
 }
 
@@ -259,7 +257,7 @@ class _HomePageState extends State<HomePage> {
         if (steps is! List) continue;
         for (final rawStep in steps) {
           if (rawStep is! Map) continue;
-          if (rawStep['name'] == 'Stream standby slate or selected authorized channel' &&
+          if (rawStep['name'] == 'Stream standby slate or selected channel' &&
               rawStep['status'] == 'in_progress') {
             return true;
           }
@@ -965,7 +963,6 @@ class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController githubToken;
   late final TextEditingController telegramRtmpUrl;
   late final TextEditingController telegramStreamKey;
-  late final TextEditingController authorizedHosts;
 
   late bool autoCutoff;
   late int cutoff;
@@ -981,7 +978,6 @@ class _SettingsPageState extends State<SettingsPage> {
     githubToken = TextEditingController();
     telegramRtmpUrl = TextEditingController();
     telegramStreamKey = TextEditingController();
-    authorizedHosts = TextEditingController();
     autoCutoff = widget.autoCutoff;
     cutoff = widget.cutoff;
     unawaited(_loadToken());
@@ -992,7 +988,6 @@ class _SettingsPageState extends State<SettingsPage> {
       githubToken.text = await vault.read(key: 'githubToken') ?? '';
       telegramRtmpUrl.text = await vault.read(key: 'telegramRtmpUrl') ?? '';
       telegramStreamKey.text = await vault.read(key: 'telegramStreamKey') ?? '';
-      authorizedHosts.text = await vault.read(key: 'authorizedSourceHosts') ?? '';
     } catch (_) {
       githubToken.text = '';
     } finally {
@@ -1024,11 +1019,6 @@ class _SettingsPageState extends State<SettingsPage> {
       message('Telegram RTMP Server URL සහ Stream Key දෙකම දාන්න.');
       return;
     }
-    final hosts = authorizedHosts.text.trim();
-    if (hosts.isEmpty) {
-      message('අවසර ඇති source hostnames එකතු කරන්න.');
-      return;
-    }
     final token = githubToken.text.trim();
     if (token.isEmpty) {
       message('GitHub token එක අවශ්‍යයි. Actions සහ Secrets Read/Write permissions දෙන්න.');
@@ -1044,12 +1034,11 @@ class _SettingsPageState extends State<SettingsPage> {
       await vault.write(key: 'githubToken', value: token);
       await vault.write(key: 'telegramRtmpUrl', value: rtmp);
       await vault.write(key: 'telegramStreamKey', value: streamKey);
-      await vault.write(key: 'authorizedSourceHosts', value: hosts);
       await _syncGitHubSecrets(token, {
         'TELEGRAM_RTMP_URL': rtmp,
         'TELEGRAM_STREAM_KEY': streamKey,
-        'AUTHORIZED_SOURCE_HOSTS': hosts,
       });
+      await _deleteGitHubSecret(token, 'AUTHORIZED_SOURCE_HOSTS');
       if (mounted) {
         message('Telegram settings encrypted ලෙස save සහ sync කළා.');
         Navigator.pop(context, true);
@@ -1058,6 +1047,25 @@ class _SettingsPageState extends State<SettingsPage> {
       message('Save failed: ' + e.toString());
     } finally {
       if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _deleteGitHubSecret(String token, String name) async {
+    final url = 'https://api.github.com/repos/' +
+        Uri.encodeComponent(defaultOwner) + '/' +
+        Uri.encodeComponent(defaultRepository) +
+        '/actions/secrets/' + Uri.encodeComponent(name);
+    final response = await http.delete(
+      Uri.parse(url),
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': 'Bearer ' + token,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+    ).timeout(requestTimeout);
+    if (response.statusCode != 204 && response.statusCode != 404) {
+      throw Exception('Could not remove old ' + name +
+          ' GitHub Secret (HTTP ' + response.statusCode.toString() + ').');
     }
   }
 
@@ -1109,7 +1117,6 @@ class _SettingsPageState extends State<SettingsPage> {
     githubToken.dispose();
     telegramRtmpUrl.dispose();
     telegramStreamKey.dispose();
-    authorizedHosts.dispose();
     super.dispose();
   }
 
@@ -1156,18 +1163,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: () => setState(() => showStreamKey = !showStreamKey),
                   icon: Icon(showStreamKey ? Icons.visibility_off : Icons.visibility),
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: authorizedHosts,
-              minLines: 2,
-              maxLines: 3,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Authorized source hosts (comma-separated)',
-                hintText: 'streams.example.com, cdn.example.net',
-                prefixIcon: Icon(Icons.verified_user_outlined, color: yellow),
               ),
             ),
             const SizedBox(height: 8),
