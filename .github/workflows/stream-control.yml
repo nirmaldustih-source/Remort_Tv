@@ -50,29 +50,16 @@ jobs:
           TELEGRAM_STREAM_KEY: ${{ secrets.TELEGRAM_STREAM_KEY }}
           ACTION_MODE: ${{ inputs.action }}
           SOURCE_URL: ${{ inputs.source_url }}
-          AUTHORIZED_SOURCE_HOSTS: ${{ secrets.AUTHORIZED_SOURCE_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$TELEGRAM_RTMP_URL" || { echo "::error::Missing repository secret TELEGRAM_RTMP_URL"; exit 1; }
           test -n "$TELEGRAM_STREAM_KEY" || { echo "::error::Missing repository secret TELEGRAM_STREAM_KEY"; exit 1; }
           if [ "$ACTION_MODE" = "stream" ]; then
             test -n "$SOURCE_URL" || { echo "::error::Source URL is missing."; exit 1; }
-            SOURCE_HOST="$(python3 -c 'import sys,urllib.parse; u=urllib.parse.urlparse(sys.argv[1]); print(u.hostname or "")' "$SOURCE_URL")"
-            test -n "$SOURCE_HOST" || { echo "::error::Invalid source URL."; exit 1; }
-            ALLOWED=0
-            IFS=',' read -ra HOSTS <<< "$AUTHORIZED_SOURCE_HOSTS"
-            for HOST in "${HOSTS[@]}"; do
-              HOST="$(echo "$HOST" | tr '[:upper:]' '[:lower:]' | xargs)"
-              if [ -n "$HOST" ] && [ "$SOURCE_HOST" = "$HOST" ]; then ALLOWED=1; fi
-            done
-            if [ "$ALLOWED" -ne 1 ]; then
-              echo "::error::Source host is not in AUTHORIZED_SOURCE_HOSTS."
-              exit 1
-            fi
           fi
-          echo "Telegram configuration and source allowlist validated."
+          echo "Telegram configuration validated."
 
-      - name: Stream standby slate or selected authorized channel
+      - name: Stream standby slate or selected channel
         if: inputs.action != 'stop'
         env:
           TELEGRAM_RTMP_URL: ${{ secrets.TELEGRAM_RTMP_URL }}
@@ -149,4 +136,4 @@ jobs:
       - name: Show configuration reminder on failure
         if: failure()
         run: |
-          echo "::notice::Check TELEGRAM_RTMP_URL, TELEGRAM_STREAM_KEY and AUTHORIZED_SOURCE_HOSTS in repository Actions secrets. Never paste stream keys or tokens into chat, workflow inputs, or source code."
+          echo "::notice::Check TELEGRAM_RTMP_URL and TELEGRAM_STREAM_KEY in repository Actions secrets. Never paste stream keys or tokens into chat, workflow inputs, or source code."
